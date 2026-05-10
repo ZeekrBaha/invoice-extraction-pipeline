@@ -1,0 +1,87 @@
+version: "3.9"
+
+services:
+  # ── API Server ──────────────────────────────────────────────────────────────
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - EXTRACTION_PROVIDER=${EXTRACTION_PROVIDER:-stub}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4.1-mini}
+      - DATABASE_URL=postgresql://eep:eep@postgres:5432/eep
+      - OBJECT_STORAGE_PROVIDER=${OBJECT_STORAGE_PROVIDER:-local}
+      - OBJECT_STORAGE_LOCAL_DIR=/tmp/eep-storage
+      - DEV_API_KEY=${DEV_API_KEY:-dev-secret}
+      - DEV_TENANT_ID=${DEV_TENANT_ID:-dev-tenant}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    volumes:
+      - eep-storage:/tmp/eep-storage
+
+  # ── Parse Worker ─────────────────────────────────────────────────────────────
+  # Runs independently so parse jobs are processed even when the API is busy.
+  parse_worker:
+    build: .
+    command: >
+      python -c "
+      import asyncio, os
+      from evidence_extraction_pipeline.ingestion import InMemoryIngestionRepository
+      from evidence_extraction_pipeline.parsing import TextParser
+      from evidence_extraction_pipeline.workers.parse_worker import ParseWorker
+      from evidence_extraction_pipeline.workers.queue import WorkerQueue
+      repo = InMemoryIngestionRepository()
+      parser = TextParser('0.1.0')
+      pw = ParseWorker(repository=repo, parser=parser, worker_id='parse_worker_1')
+      queue = WorkerQueue(repository=repo, handlers={'parse_document': pw.run_once})
+      asyncio.run(queue.run_forever(poll_interval=2.0))
+      "
+    environment:
+      - DATABASE_URL=postgresql://eep:eep@postgres:5432/eep
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Postgres ─────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: eep
+      POSTGRES_USER: eep
+      POSTGRES_PASSWORD: eep
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./src/evidence_extraction_pipeline/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eep -d eep"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Redis (optional: for arq job acceleration) ────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  eep-storage:

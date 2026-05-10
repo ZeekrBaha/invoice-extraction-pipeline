@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: evidence-extraction-pipeline
+Version: 0.1.0
+Summary: Evidence-centered structured document extraction pipeline.
+Requires-Python: >=3.12
+Requires-Dist: fastapi>=0.136.0
+Requires-Dist: httpx>=0.28.0
+Requires-Dist: openai>=2.0.0
+Requires-Dist: pydantic>=2.9.0
+Requires-Dist: python-multipart>=0.0.20
+Requires-Dist: uvicorn>=0.46.0
+Requires-Dist: pymupdf>=1.24.0
+Requires-Dist: pytesseract>=0.3.10
+Requires-Dist: opentelemetry-api>=1.27.0
+Requires-Dist: opentelemetry-sdk>=1.27.0
+Requires-Dist: opentelemetry-instrumentation-fastapi>=0.48b0

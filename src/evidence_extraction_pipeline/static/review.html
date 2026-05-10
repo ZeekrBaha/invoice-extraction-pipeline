@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Evidence Extraction — Field Review</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, sans-serif; font-size: 14px;
+    background: #f5f5f5; color: #1a1a1a;
+  }
+  header {
+    background: #1e3a5f; color: #fff; padding: 12px 20px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header .run-id { font-size: 12px; opacity: 0.7; font-family: monospace; }
+  .layout { display: grid; grid-template-columns: 340px 1fr; height: calc(100vh - 48px); overflow: hidden; }
+  /* Left panel — field list */
+  .field-list {
+    background: #fff; border-right: 1px solid #ddd;
+    overflow-y: auto; display: flex; flex-direction: column;
+  }
+  .field-list-header {
+    padding: 10px 14px; border-bottom: 1px solid #eee;
+    font-size: 12px; font-weight: 600; color: #555; text-transform: uppercase;
+    letter-spacing: 0.5px; background: #fafafa;
+  }
+  .field-item {
+    padding: 10px 14px; border-bottom: 1px solid #f0f0f0; cursor: pointer;
+    transition: background 0.1s;
+  }
+  .field-item:hover { background: #f0f6ff; }
+  .field-item.active { background: #e8f0fe; border-left: 3px solid #1a73e8; }
+  .field-item.accepted { opacity: 0.55; }
+  .field-name { font-weight: 600; font-size: 13px; }
+  .field-status {
+    display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px;
+    margin-left: 6px;
+  }
+  .field-status.needs_review { background: #fce8e6; color: #c5221f; }
+  .field-status.auto_accepted { background: #e6f4ea; color: #137333; }
+  .field-value { color: #555; font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .field-conf { font-size: 11px; color: #888; }
+  /* Right panel — editor */
+  .editor-panel {
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .editor-body { flex: 1; overflow-y: auto; padding: 20px; }
+  .card {
+    background: #fff; border: 1px solid #ddd; border-radius: 8px;
+    padding: 18px 20px; margin-bottom: 16px;
+  }
+  .card-title { font-size: 12px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+  .source-quote {
+    font-family: monospace; font-size: 13px; background: #fffde7;
+    border-left: 3px solid #f9a825; padding: 8px 12px; border-radius: 4px;
+    margin-bottom: 6px;
+  }
+  .source-meta { font-size: 11px; color: #888; }
+  .conf-bar-container { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .conf-bar { flex: 1; height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 4px; background: #34a853; }
+  .conf-fill.medium { background: #fbbc04; }
+  .conf-fill.low { background: #ea4335; }
+  label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #333; }
+  input[type=text], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px;
+    font-size: 13px; font-family: inherit; background: #fff;
+  }
+  input[type=text]:focus, select:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 2px #d2e3fc; }
+  .form-row { margin-bottom: 12px; }
+  .validation-errors { margin-top: 8px; }
+  .validation-error {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #c5221f; padding: 4px 0;
+  }
+  .actions {
+    display: flex; gap: 8px; padding: 14px 20px;
+    border-top: 1px solid #eee; background: #fafafa; flex-wrap: wrap;
+  }
+  button {
+    padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 500;
+    cursor: pointer; border: 1px solid transparent; transition: all 0.15s;
+  }
+  .btn-primary { background: #1a73e8; color: #fff; }
+  .btn-primary:hover { background: #1558b0; }
+  .btn-approve { background: #34a853; color: #fff; }
+  .btn-approve:hover { background: #2d8f47; }
+  .btn-secondary { background: #fff; border-color: #ccc; color: #333; }
+  .btn-secondary:hover { background: #f5f5f5; }
+  .btn-skip { background: #fff; border-color: #ccc; color: #888; }
+  kbd {
+    display: inline-block; padding: 1px 5px; border: 1px solid #ccc;
+    border-radius: 3px; font-size: 11px; font-family: monospace;
+    background: #f5f5f5; color: #555;
+  }
+  .empty-state { padding: 40px; text-align: center; color: #888; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px;
+    background: #323232; color: #fff; padding: 10px 18px;
+    border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity 0.3s; pointer-events: none; z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .badge-red { background: #fce8e6; color: #c5221f; }
+  .badge-green { background: #e6f4ea; color: #137333; }
+  .badge-yellow { background: #fef9e1; color: #b06000; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Field Review</h1>
+  <span class="run-id" id="run-id-display">No run loaded</span>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+    <input id="run-id-input" type="text" placeholder="Extraction run ID" style="width:300px;padding:6px 10px;border-radius:6px;border:1px solid #4a7cbc;background:#2a4a6f;color:#fff;font-size:12px;font-family:monospace">
+    <button class="btn-secondary" style="border-color:#4a7cbc;color:#fff;background:#2a4a6f" onclick="loadRun()">Load</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="field-list" id="field-list">
+    <div class="field-list-header">Fields — sorted by risk</div>
+    <div class="empty-state" id="field-list-empty">Enter a run ID above to load fields.</div>
+  </div>
+
+  <div class="editor-panel">
+    <div class="editor-body" id="editor-body">
+      <div class="empty-state">Select a field from the left panel to review it.</div>
+    </div>
+    <div class="actions" id="actions" style="display:none">
+      <button class="btn-approve" onclick="approveField()" title="Approve (a)">✓ Approve <kbd>A</kbd></button>
+      <button class="btn-primary" onclick="submitEdit()" title="Submit edit (Enter)">Submit edit <kbd>↵</kbd></button>
+      <button class="btn-skip" onclick="nextField()" title="Skip (n)">Skip <kbd>N</kbd></button>
+      <div style="margin-left:auto;font-size:11px;color:#888;align-self:center">
+        <kbd>←</kbd><kbd>→</kbd> Navigate fields
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API_KEY = localStorage.getItem('api_key') || '';
+let runId = '';
+let fields = [];
+let activeIndex = -1;
+
+async function apiFetch(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (API_KEY) headers['X-API-Key'] = API_KEY;
+  const res = await fetch(path, { ...opts, headers });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}: ${body}`);
+  }
+  return res.json();
+}
+
+async function loadRun() {
+  const input = document.getElementById('run-id-input').value.trim();
+  if (!input) return;
+  runId = input;
+  document.getElementById('run-id-display').textContent = `Run: ${runId}`;
+  try {
+    const data = await apiFetch(`/pipeline/runs/${encodeURIComponent(runId)}`);
+    fields = (data.fields || []).sort((a, b) => {
+      const ra = a.route_status === 'needs_review' ? 0 : 1;
+      const rb = b.route_status === 'needs_review' ? 0 : 1;
+      return ra - rb;
+    });
+    renderFieldList();
+    if (fields.length > 0) selectField(0);
+  } catch (e) {
+    showToast('Failed to load run: ' + e.message);
+  }
+}
+
+function renderFieldList() {
+  const list = document.getElementById('field-list');
+  const empty = document.getElementById('field-list-empty');
+  if (fields.length === 0) { empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  const items = fields.map((f, i) => {
+    const needsReview = f.route_status === 'needs_review';
+    const statusClass = needsReview ? 'needs_review' : 'auto_accepted';
+    const statusLabel = needsReview ? 'Review' : 'Accepted';
+    const valStr = f.value_normalized ? JSON.stringify(f.value_normalized) : '—';
+    return `<div class="field-item ${needsReview ? '' : 'accepted'}" id="fi-${i}" onclick="selectField(${i})">
+      <div><span class="field-name">${escHtml(f.field_path)}</span>
+        <span class="field-status ${statusClass}">${statusLabel}</span>
+      </div>
+      <div class="field-value" title="${escHtml(valStr)}">${escHtml(valStr)}</div>
+      ${f.needs_review_reason ? `<div class="field-conf">⚠ ${escHtml(f.needs_review_reason)}</div>` : ''}
+    </div>`;
+  }).join('');
+  list.innerHTML = `<div class="field-list-header">Fields — sorted by risk</div>${items}`;
+}
+
+function selectField(index) {
+  if (index < 0 || index >= fields.length) return;
+  // Remove active highlight
+  document.querySelectorAll('.field-item').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById(`fi-${index}`);
+  if (el) { el.classList.add('active'); el.scrollIntoView({ block: 'nearest' }); }
+  activeIndex = index;
+  renderEditor(fields[index]);
+  document.getElementById('actions').style.display = 'flex';
+}
+
+function renderEditor(f) {
+  const body = document.getElementById('editor-body');
+  const val = f.value_normalized || {};
+  const amount = val.amount !== undefined ? val.amount : (f.value_normalized || '');
+  const currency = val.currency || 'USD';
+  const conf = f.confidence || {};
+  const confPct = Math.round((conf.calibrated || 0) * 100);
+  const fillClass = confPct >= 75 ? '' : confPct >= 50 ? 'medium' : 'low';
+  const validationHtml = (f.validation_failures || []).map(v =>
+    `<div class="validation-error">⚠ ${escHtml(v)}</div>`
+  ).join('');
+  const sourceHtml = f.source ? `
+    <div class="card">
+      <div class="card-title">Source Evidence</div>
+      <div class="source-quote">${escHtml(f.source.quote || '—')}</div>
+      <div class="source-meta">
+        Page ${f.source.page_number || '?'} · Block ${escHtml(f.source.block_id || '?')}
+        · chars ${f.source.char_start}–${f.source.char_end}
+      </div>
+    </div>` : '';
+
+  body.innerHTML = `
+    <div class="card">
+      <div class="card-title">Field: ${escHtml(f.field_path)}
+        <span class="badge ${f.route_status === 'needs_review' ? 'badge-red' : 'badge-green'}" style="margin-left:8px">
+          ${f.route_status === 'needs_review' ? 'Needs Review' : 'Auto-Accepted'}
+        </span>
+      </div>
+      ${f.needs_review_reason ? `<div style="font-size:12px;color:#c5221f;margin-bottom:8px">⚠ ${escHtml(f.needs_review_reason)}</div>` : ''}
+      <div class="form-row">
+        <label>Current value (normalized)</label>
+        <input type="text" id="edit-value" value="${escAttr(JSON.stringify(f.value_normalized || ''))}">
+      </div>
+      <div class="form-row">
+        <label>Raw value</label>
+        <input type="text" readonly style="background:#f5f5f5;color:#666" value="${escAttr(String(f.value_raw || ''))}">
+      </div>
+      <div class="form-row">
+        <label>Reason code</label>
+        <select id="reason-code">
+          <option value="approved">Approved — value is correct</option>
+          <option value="ocr_miss">OCR miss — text not read correctly</option>
+          <option value="wrong_field">Wrong field — extraction confused fields</option>
+          <option value="normalization">Normalization error — format/unit wrong</option>
+          <option value="ambiguous_source">Ambiguous source — multiple matching spans</option>
+          <option value="table_row_merge">Table row merge — rows combined incorrectly</option>
+          <option value="poor_scan">Poor scan quality</option>
+          <option value="unseen_layout">Unseen layout / template</option>
+        </select>
+      </div>
+      ${validationHtml ? `<div class="validation-errors">${validationHtml}</div>` : ''}
+    </div>
+    ${sourceHtml}
+    <div class="card">
+      <div class="card-title">Confidence</div>
+      <div class="conf-bar-container">
+        <span style="font-size:12px;min-width:70px">Calibrated</span>
+        <div class="conf-bar"><div class="conf-fill ${fillClass}" style="width:${confPct}%"></div></div>
+        <span style="font-size:12px;font-weight:600">${confPct}%</span>
+      </div>
+      <div style="font-size:11px;color:#888;margin-top:6px">Raw: ${Math.round((conf.raw || 0)*100)}%
+        · Features: ${JSON.stringify(conf.features || {}).slice(0, 80)}</div>
+    </div>
+  `;
+}
+
+async function approveField() {
+  const f = fields[activeIndex];
+  if (!f) return;
+  // Mark locally as accepted without sending a correction (value unchanged = no edit needed)
+  fields[activeIndex] = { ...f, route_status: 'auto_accepted', needs_review_reason: null };
+  renderFieldList();
+  showToast(`✓ Approved: ${f.field_path}`);
+  nextField();
+}
+
+async function submitEdit() {
+  const f = fields[activeIndex];
+  if (!f) return;
+  const editEl = document.getElementById('edit-value');
+  const reasonEl = document.getElementById('reason-code');
+  if (!editEl || !reasonEl) return;
+  const rawInput = editEl.value || '';
+  const reasonCode = reasonEl.value || 'approved';
+  let correctedValue;
+  try { correctedValue = JSON.parse(rawInput); } catch { correctedValue = rawInput; }
+  try {
+    await submitCorrection(f, correctedValue, reasonCode);
+    showToast(`Saved edit for ${f.field_path}`);
+    nextField();
+  } catch (e) {
+    showToast('Error: ' + e.message);
+  }
+}
+
+async function submitCorrection(f, correctedValue, reasonCode) {
+  const reviewerId = localStorage.getItem('reviewer_id') || 'reviewer-1';
+  const tenantId = localStorage.getItem('tenant_id') || 'default-tenant';
+  await apiFetch(`/review/${encodeURIComponent(runId)}/fields/${encodeURIComponent(f.field_path)}/edit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      tenant_id: tenantId,
+      reviewer_id: reviewerId,
+      corrected_value: correctedValue,
+      reason_code: reasonCode,
+    }),
+  });
+  // Mark field as reviewed locally
+  fields[activeIndex] = { ...f, route_status: 'auto_accepted', needs_review_reason: null };
+  renderFieldList();
+}
+
+function nextField() {
+  const next = fields.findIndex((f, i) => i > activeIndex && f.route_status === 'needs_review');
+  if (next >= 0) selectField(next);
+  else if (activeIndex < fields.length - 1) selectField(activeIndex + 1);
+}
+
+function prevField() {
+  if (activeIndex > 0) selectField(activeIndex - 1);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escAttr(s) { return escHtml(s); }
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'a' || e.key === 'A') approveField();
+  else if (e.key === 'n' || e.key === 'N' || e.key === 'ArrowRight') nextField();
+  else if (e.key === 'ArrowLeft') prevField();
+  else if (e.key === 'Enter') submitEdit();
+});
+
+// Auto-load if run ID is in URL hash
+const hash = location.hash.replace('#', '');
+if (hash) {
+  document.getElementById('run-id-input').value = hash;
+  loadRun();
+}
+</script>
+</body>
+</html>

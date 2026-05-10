@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pdftotext /Users/baha/Desktop/extraction_pipeline_plan.pdf -)",
+      "WebFetch(domain:)",
+      "Bash(.venv/bin/pytest tests/test_provenance_bbox.py tests/test_pipeline_correction_event_ids.py tests/test_per_field_thresholds.py tests/test_openai_extractor_params.py -q)",
+      "Bash(.venv/bin/python *)",
+      "Bash(.venv/bin/pytest -q)",
+      "Bash(.venv/bin/pytest tests/test_openai_extractor_params.py -v)",
+      "Bash(.venv/bin/pytest)",
+      "Bash(.venv/bin/pip install *)",
+      "Bash(.venv/bin/pytest tests/test_pdf_parser_artifacts.py tests/test_right_to_delete.py -v)",
+      "Bash(playwright *)",
+      "Bash(NODE_PATH=/Users/baha/.nvm/versions/node/v22.19.0/lib/node_modules node *)",
+      "Bash(gh auth *)",
+      "Bash(git config *)",
+      "Bash(brew install *)",
+      "Bash(gh *)"
+    ]
+  }
+}
