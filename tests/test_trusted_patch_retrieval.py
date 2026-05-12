@@ -1,4 +1,5 @@
 from evidence_extraction_pipeline.corrections import CorrectionLedger
+from evidence_extraction_pipeline.ingestion import InMemoryIngestionRepository
 from evidence_extraction_pipeline.provenance import Confidence, ExtractedField, FieldSource, ModelMetadata
 from evidence_extraction_pipeline.retrieval import TrustedPatchRetriever
 
@@ -76,3 +77,34 @@ def test_trusted_patch_retriever_ignores_other_field_paths() -> None:
     retriever = TrustedPatchRetriever(ledger)
 
     assert retriever.for_field_path("invoice.tax") == []
+
+
+def test_trusted_patch_retriever_can_read_repository_persisted_corrections() -> None:
+    ledger = CorrectionLedger()
+    repository = InMemoryIngestionRepository()
+    trusted = ledger.record_edit(
+        tenant_id="tenant_a",
+        extracted_field_id="field_1",
+        extracted_field=extracted_total_field(99.0),
+        corrected_value={"amount": 21.65, "currency": "USD"},
+        reviewer_id="reviewer_1",
+        reason_code="wrong_field",
+    )
+    trusted = ledger.promote(trusted.id, promotion_status="trusted_patch")
+    repository.save_correction_event(trusted)
+    untrusted = ledger.record_edit(
+        tenant_id="tenant_a",
+        extracted_field_id="field_2",
+        extracted_field=extracted_total_field(88.0),
+        corrected_value={"amount": 20.0, "currency": "USD"},
+        reviewer_id="reviewer_1",
+        reason_code="wrong_field",
+    )
+    repository.save_correction_event(untrusted)
+    retriever = TrustedPatchRetriever(repository)
+
+    patches = retriever.for_field_path("invoice.total")
+
+    assert len(patches) == 1
+    assert patches[0].correction_event_id == trusted.id
+    assert patches[0].corrected_value == {"amount": 21.65, "currency": "USD"}

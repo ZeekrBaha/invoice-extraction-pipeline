@@ -68,7 +68,7 @@ def test_correction_event_has_reviewer_role_and_prior_confidence():
     assert event.prior_confidence == 0.9
 
 
-def test_correction_event_influence_score_defaults_none():
+def test_correction_event_influence_score_computed():
     ledger = CorrectionLedger()
     event = ledger.record_edit(
         tenant_id="tenant_a",
@@ -78,4 +78,5 @@ def test_correction_event_influence_score_defaults_none():
         reviewer_id="user_1",
         reason_code="typo",
     )
-    assert event.influence_score is None
+    assert isinstance(event.influence_score, float)
+    assert 0.0 <= event.influence_score <= 1.0

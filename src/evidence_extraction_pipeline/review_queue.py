@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 from evidence_extraction_pipeline.provenance import ExtractedField
@@ -15,6 +15,11 @@ class ReviewQueueItem:
     priority: int
     needs_review_reasons: dict[str, str]
     created_at: datetime
+    locked_by: str | None = None
+    locked_until: datetime | None = None
+
+
+DEFAULT_LOCK_DURATION_SECONDS = 300
 
 
 @dataclass
@@ -54,3 +59,57 @@ class ReviewQueueService:
         if any(field.validation_failures for field in fields):
             return 10
         return 5
+
+    def list_pending(self, *, tenant_id: str | None = None) -> list[ReviewQueueItem]:
+        results: list[ReviewQueueItem] = []
+        now = datetime.now(UTC)
+        for item in self.items:
+            if item.status not in ("pending", "locked"):
+                continue
+            if tenant_id is not None and item.tenant_id != tenant_id:
+                continue
+            if item.status == "locked" and item.locked_until is not None and now > item.locked_until:
+                expired = replace(item, status="pending", locked_by=None, locked_until=None)
+                self.items[self.items.index(item)] = expired
+                results.append(expired)
+                continue
+            results.append(item)
+        results.sort(key=lambda i: i.priority, reverse=True)
+        return results
+
+    def claim(
+        self,
+        *,
+        item_id: str,
+        reviewer_id: str,
+        lock_duration_seconds: int = DEFAULT_LOCK_DURATION_SECONDS,
+    ) -> ReviewQueueItem | None:
+        now = datetime.now(UTC)
+        for index, item in enumerate(self.items):
+            if item.id != item_id:
+                continue
+            if item.status not in ("pending", "locked"):
+                return None
+            if item.status == "locked":
+                if item.locked_by != reviewer_id and item.locked_until is not None and now <= item.locked_until:
+                    return None
+            locked = replace(
+                item,
+                status="locked",
+                locked_by=reviewer_id,
+                locked_until=now + timedelta(seconds=lock_duration_seconds),
+            )
+            self.items[index] = locked
+            return locked
+        return None
+
+    def release(self, *, item_id: str, reviewer_id: str) -> ReviewQueueItem | None:
+        for index, item in enumerate(self.items):
+            if item.id != item_id:
+                continue
+            if item.locked_by != reviewer_id:
+                return None
+            released = replace(item, status="pending", locked_by=None, locked_until=None)
+            self.items[index] = released
+            return released
+        return None

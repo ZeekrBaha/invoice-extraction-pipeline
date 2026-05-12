@@ -34,11 +34,12 @@ class WorkerQueue:
     """Dispatcher that drives outbox events to handler functions.
 
     Each handler is keyed by event_type and receives (limit) as its single
-    argument — matching the existing ParseWorker.run_once(limit) signature.
+    argument and returns the number of events it handled, including terminal
+    failures. WorkerQueue uses that count as forward progress while draining.
     """
 
     repository: Any
-    handlers: dict[str, Callable[[int], None]] = field(default_factory=dict)
+    handlers: dict[str, Callable[[int], int]] = field(default_factory=dict)
     worker_id: str = "queue_dispatcher"
     batch_size: int = 10
 

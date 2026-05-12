@@ -37,3 +37,4 @@ def test_pipeline_records_cost_metric_for_extraction_run() -> None:
     assert record.tokens_output > 0
     assert record.cost_usd == 0.0
     assert record.latency_ms >= 0
+    assert record.tenant_id == "tenant_a"

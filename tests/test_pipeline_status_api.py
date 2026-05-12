@@ -24,13 +24,18 @@ def test_get_pipeline_run_returns_extracted_fields_for_accepted_run() -> None:
     assert body["extraction_run_id"] == created["extraction_run_id"]
     assert body["status"] == "accepted"
     assert body["review_queue_item_id"] is None
-    assert len(body["fields"]) == 1
-    f = body["fields"][0]
+    assert len(body["fields"]) >= 1
+    total_fields = [f for f in body["fields"] if f["field_path"] == "invoice.total"]
+    assert len(total_fields) == 1
+    f = total_fields[0]
     assert f["field_path"] == "invoice.total"
     assert f["value_normalized"] == {"amount": 21.65, "currency": "USD"}
     assert f["route_status"] == "auto_accepted"
     assert f["needs_review_reason"] is None
     assert f["correction_event_ids"] == []
+    assert f["source"]["quote"] == "Total Due $21.65"
+    assert f["confidence"]["calibrated"] == 0.9
+    assert f["model"]["provider"] == "stub"
 
 
 def test_get_pipeline_run_returns_review_status_for_queued_run() -> None:
@@ -52,5 +57,6 @@ def test_get_pipeline_run_returns_review_status_for_queued_run() -> None:
     body = response.json()
     assert body["status"] == "queued_for_review"
     assert body["review_queue_item_id"] == created["review_queue_item_id"]
-    assert body["fields"][0]["route_status"] == "needs_review"
-    assert body["fields"][0]["needs_review_reason"] == "validation failed"
+    total_fields = [f for f in body["fields"] if f["field_path"] == "invoice.total"]
+    assert total_fields[0]["route_status"] == "needs_review"
+    assert total_fields[0]["needs_review_reason"] == "validation failed"

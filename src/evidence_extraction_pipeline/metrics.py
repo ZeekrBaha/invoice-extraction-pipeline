@@ -43,6 +43,7 @@ class ExtractionCostRecord:
     retry_count: int = 0
     cost_usd: float = 0.0
     latency_ms: int = 0
+    tenant_id: str | None = None
 
     @property
     def cache_hit_ratio(self) -> float:
@@ -83,12 +84,21 @@ class CostLedger:
         return self.total_cached_tokens() / total_in
 
     def cost_summary(self) -> dict:
+        return self.summary_for(self.records)
+
+    @staticmethod
+    def summary_for(records: list[ExtractionCostRecord]) -> dict:
         return {
-            "total_cost_usd": self.total_cost_usd(),
-            "total_tokens_input": self.total_tokens_input(),
-            "total_tokens_output": self.total_tokens_output(),
-            "total_cached_tokens": self.total_cached_tokens(),
-            "cache_hit_ratio": self.overall_cache_hit_ratio(),
-            "total_retries": sum(r.retry_count for r in self.records),
-            "record_count": len(self.records),
+            "total_cost_usd": sum(record.cost_usd for record in records),
+            "total_tokens_input": sum(record.tokens_input for record in records),
+            "total_tokens_output": sum(record.tokens_output for record in records),
+            "total_cached_tokens": sum(record.tokens_cached_input for record in records),
+            "cache_hit_ratio": (
+                sum(record.tokens_cached_input for record in records)
+                / sum(record.tokens_input for record in records)
+                if sum(record.tokens_input for record in records)
+                else 0.0
+            ),
+            "total_retries": sum(record.retry_count for record in records),
+            "record_count": len(records),
         }

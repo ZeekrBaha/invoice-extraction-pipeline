@@ -55,12 +55,18 @@ class CorrectionLedger:
         parser_version: str | None = None,
         reviewer_role: str | None = None,
         prior_confidence: float | None = None,
-        influence_score: float | None = None,
     ) -> CorrectionEvent:
         if corrected_value == extracted_field.value_normalized:
             raise ValueError("corrected value must differ from original value")
 
         created_at = datetime.now(UTC)
+        trust_score = _compute_trust_score(reviewer_id, self.events)
+        influence_score = _compute_influence_score(
+            field_path=extracted_field.field_path,
+            original_value=extracted_field.value_normalized,
+            corrected_value=corrected_value,
+            events=self.events,
+        )
         event = CorrectionEvent(
             id=str(
                 uuid5(
@@ -77,7 +83,7 @@ class CorrectionLedger:
             reviewer_id=reviewer_id,
             reason_code=reason_code,
             promotion_status="quarantined",
-            trust_score=1.0,
+            trust_score=trust_score,
             created_at=created_at,
             schema_version=schema_version,
             model_version=model_version,
@@ -123,3 +129,29 @@ class CorrectionLedger:
                 f"corrected value type {type(corr).__name__!r} differs from "
                 f"original type {type(orig).__name__!r}"
             )
+
+
+def _compute_trust_score(reviewer_id: str, events: list[CorrectionEvent]) -> float:
+    reviewer_events = [e for e in events if e.reviewer_id == reviewer_id and e.promotion_status not in ("retracted",)]
+    if not reviewer_events:
+        return 0.5
+    promoted = sum(1 for e in reviewer_events if e.promotion_status in ("trusted_patch", "training_candidate"))
+    return round(min(1.0, 0.5 + 0.1 * promoted), 4)
+
+
+def _compute_influence_score(
+    *,
+    field_path: str,
+    original_value: Any,
+    corrected_value: Any,
+    events: list[CorrectionEvent],
+) -> float:
+    same_field = [e for e in events if e.field_path == field_path and e.promotion_status == "trusted_patch"]
+    if not same_field:
+        return 0.3
+    same_correction = [e for e in same_field if e.corrected_value == corrected_value]
+    if len(same_correction) >= 2:
+        return 0.9
+    if len(same_field) >= 3:
+        return 0.7
+    return 0.5

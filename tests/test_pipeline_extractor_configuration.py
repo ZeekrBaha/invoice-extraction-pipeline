@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+from evidence_extraction_pipeline.db.postgres_repository import PostgresIngestionRepository
 from evidence_extraction_pipeline.extraction.openai_invoice_extractor import OpenAIInvoiceExtractor
 from evidence_extraction_pipeline.pipeline import PipelineService
 
@@ -13,11 +16,19 @@ class FakeResponses:
     def create(self, **kwargs):
         class Response:
             output_parsed = {
+                "vendor": None,
+                "invoice_number": None,
+                "issue_date": None,
+                "due_date": None,
                 "subtotal": 20.00,
                 "tax": 1.65,
                 "total": 21.65,
                 "currency": "USD",
                 "total_quote": "Total Due $21.65",
+                "vendor_quote": None,
+                "invoice_number_quote": None,
+                "issue_date_quote": None,
+                "due_date_quote": None,
                 "confidence": 0.88,
             }
 
@@ -46,6 +57,7 @@ def test_pipeline_can_run_with_openai_extractor_and_records_openai_model() -> No
 
     assert result.status == "accepted"
     assert service.cost_ledger.records[0].model == "gpt-4.1-mini"
+    assert service.cost_ledger.records[0].tenant_id == "tenant_a"
 
 
 def test_pipeline_from_environment_selects_openai_provider(monkeypatch) -> None:
@@ -59,3 +71,20 @@ def test_pipeline_from_environment_selects_openai_provider(monkeypatch) -> None:
     service = PipelineService.from_environment()
 
     assert service.extractor.extract_model == "gpt-fake"
+
+
+def test_pipeline_from_environment_uses_postgres_repository_when_database_url_is_set(monkeypatch) -> None:
+    fake_psycopg = SimpleNamespace(connect=lambda database_url: object())
+    fake_storage = object()
+    monkeypatch.setitem(__import__("sys").modules, "psycopg", fake_psycopg)
+    monkeypatch.setattr(
+        "evidence_extraction_pipeline.storage.get_storage_client",
+        lambda: fake_storage,
+    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example/db")
+    monkeypatch.delenv("EXTRACTION_PROVIDER", raising=False)
+
+    service = PipelineService.from_environment()
+
+    assert isinstance(service.repository, PostgresIngestionRepository)
+    assert service.repository.storage_client is fake_storage

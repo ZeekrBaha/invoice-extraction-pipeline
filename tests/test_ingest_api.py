@@ -45,3 +45,18 @@ def test_post_ingest_upload_is_idempotent_for_same_tenant_and_bytes() -> None:
     assert second.json()["document_version_id"] == first.json()["document_version_id"]
     assert repository.document_version_count() == 1
     assert repository.outbox_event_count() == 1
+
+
+def test_post_ingest_rejects_pdf_with_invalid_signature() -> None:
+    repository = InMemoryIngestionRepository()
+    client = TestClient(create_app(ingestion_repository=repository))
+
+    response = client.post(
+        "/ingest",
+        data={"tenant_id": "tenant_a", "uploaded_by": "user_1"},
+        files={"file": ("invoice.pdf", b"not a pdf", "application/pdf")},
+    )
+
+    assert response.status_code == 400
+    assert "PDF signature" in response.json()["detail"]
+    assert repository.document_version_count() == 0

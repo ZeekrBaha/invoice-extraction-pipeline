@@ -41,6 +41,29 @@ def test_promote_correction_event_to_trusted_patch() -> None:
     assert body["correction_event_id"] == correction_event_id
     assert body["promotion_status"] == "trusted_patch"
     assert service.correction_ledger.events[0].promotion_status == "trusted_patch"
+    persisted = service.repository.get_correction_event(correction_event_id)
+    assert persisted is not None
+    assert persisted.promotion_status == "trusted_patch"
+
+
+def test_promote_persisted_correction_after_ledger_restart() -> None:
+    service = PipelineService()
+    client = TestClient(create_app(pipeline_service=service))
+    correction_event_id = create_quarantined_correction(client)
+    service.correction_ledger.events.clear()
+
+    response = client.post(
+        f"/corrections/{correction_event_id}/promote",
+        json={"promotion_status": "trusted_patch"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["correction_event_id"] == correction_event_id
+    assert body["promotion_status"] == "trusted_patch"
+    persisted = service.repository.get_correction_event(correction_event_id)
+    assert persisted is not None
+    assert persisted.promotion_status == "trusted_patch"
 
 
 def test_promote_unknown_correction_event_returns_404() -> None:
@@ -53,3 +76,16 @@ def test_promote_unknown_correction_event_returns_404() -> None:
     )
 
     assert response.status_code == 404
+
+
+def test_promote_invalid_status_returns_422() -> None:
+    service = PipelineService()
+    client = TestClient(create_app(pipeline_service=service))
+    correction_event_id = create_quarantined_correction(client)
+
+    response = client.post(
+        f"/corrections/{correction_event_id}/promote",
+        json={"promotion_status": "definitely_not_valid"},
+    )
+
+    assert response.status_code == 422

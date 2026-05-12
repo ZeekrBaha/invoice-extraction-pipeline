@@ -87,3 +87,47 @@ def test_bulk_deactivate_api_endpoint():
     assert deactivate_resp.status_code == 200
     body = deactivate_resp.json()
     assert body["retracted_count"] == 1
+    persisted = service.repository.get_correction_event(evt1_id)
+    assert persisted is not None
+    assert persisted.promotion_status == "retracted"
+
+
+def test_bulk_deactivate_unknown_events_returns_404():
+    service = PipelineService()
+    client = TestClient(create_app(pipeline_service=service))
+
+    response = client.post("/corrections/bulk-deactivate", json={
+        "event_ids": ["missing-event"],
+    })
+
+    assert response.status_code == 404
+
+
+def test_bulk_deactivate_partial_unknown_events_returns_404_without_silent_success():
+    service = PipelineService()
+    client = TestClient(create_app(pipeline_service=service))
+
+    resp = client.post("/pipeline/text", json={
+        "tenant_id": "tenant_a",
+        "uploaded_by": "user_1",
+        "filename": "inv.txt",
+        "text": "Invoice INV-1001\nSubtotal $20.00\nTax $1.65\nTotal Due $21.65",
+    })
+    run_id = resp.json()["extraction_run_id"]
+    edit = client.post(f"/review/{run_id}/fields/invoice.total/edit", json={
+        "tenant_id": "tenant_a",
+        "reviewer_id": "user_1",
+        "corrected_value": {"amount": 22.00, "currency": "USD"},
+        "reason_code": "typo",
+    })
+    evt_id = edit.json()["correction_event_id"]
+
+    response = client.post("/corrections/bulk-deactivate", json={
+        "event_ids": [evt_id, "missing-event"],
+    })
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "correction events not found: missing-event"
+    persisted = service.repository.get_correction_event(evt_id)
+    assert persisted is not None
+    assert persisted.promotion_status == "quarantined"

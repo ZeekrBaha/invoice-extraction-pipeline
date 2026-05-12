@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+.idea/
+.playwright-cli/
+extraction_pipeline_plan.pdf
+docs/screenshots/playwright*.png

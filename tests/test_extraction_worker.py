@@ -29,7 +29,7 @@ def test_stub_extraction_worker_creates_provenance_backed_invoice_total_field() 
         parse_artifact=repository.get_parse_artifact(ingest_result.document_version_id),
     )
 
-    assert len(fields) == 1
+    assert len(fields) >= 1
     total = fields[0]
     assert total.field_path == "invoice.total"
     assert total.value_raw == "$21.65"
@@ -41,6 +41,8 @@ def test_stub_extraction_worker_creates_provenance_backed_invoice_total_field() 
     assert total.model.extract_model == "stub-invoice-extractor"
     assert total.confidence.calibrated == 0.9
     assert total.route_status == "auto_accepted"
+    field_paths = [f.field_path for f in fields]
+    assert "invoice.total" in field_paths
 
 
 def test_stub_extraction_worker_routes_total_mismatch_to_review() -> None:

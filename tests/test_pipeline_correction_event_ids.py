@@ -68,3 +68,37 @@ def test_correction_event_ids_in_run_status_response():
     assert len(fields) >= 1
     for f in fields:
         assert "correction_event_ids" in f
+
+
+def test_review_edit_adds_correction_event_id_to_run_status():
+    from fastapi.testclient import TestClient
+    from evidence_extraction_pipeline.app import create_app
+    from evidence_extraction_pipeline.pipeline import PipelineService
+
+    service = PipelineService()
+    client = TestClient(create_app(pipeline_service=service))
+
+    created = client.post("/pipeline/text", json={
+        "tenant_id": "tenant_a",
+        "uploaded_by": "user_1",
+        "filename": "inv.txt",
+        "text": "Invoice INV-1001\nSubtotal $20.00\nTax $1.65\nTotal Due $99.00",
+    }).json()
+    correction = client.post(
+        f"/review/{created['extraction_run_id']}/fields/invoice.total/edit",
+        json={
+            "tenant_id": "tenant_a",
+            "reviewer_id": "reviewer_1",
+            "corrected_value": {"amount": 21.65, "currency": "USD"},
+            "reason_code": "wrong_field",
+        },
+    ).json()
+
+    status_resp = client.get(f"/pipeline/runs/{created['extraction_run_id']}")
+
+    assert status_resp.status_code == 200
+    total = next(
+        f for f in status_resp.json()["fields"]
+        if f["field_path"] == "invoice.total"
+    )
+    assert total["correction_event_ids"] == [correction["correction_event_id"]]

@@ -26,7 +26,13 @@ def _make_artifact(text: str) -> ParseArtifact:
 def test_openai_extractor_passes_temperature_zero_and_store_false():
     mock_client = MagicMock()
     mock_response = MagicMock(spec=["output_text"])
-    mock_response.output_text = '{"subtotal": 20.0, "tax": 1.65, "total": 21.65, "currency": "USD", "total_quote": "Total Due $21.65", "confidence": 0.95}'
+    mock_response.output_text = (
+        '{"vendor": null, "invoice_number": null, "issue_date": null, "due_date": null, '
+        '"subtotal": 20.0, "tax": 1.65, "total": 21.65, "currency": "USD", '
+        '"total_quote": "Total Due $21.65", "vendor_quote": null, '
+        '"invoice_number_quote": null, "issue_date_quote": null, '
+        '"due_date_quote": null, "confidence": 0.95}'
+    )
     mock_client.responses.create.return_value = mock_response
 
     extractor = OpenAIInvoiceExtractor(

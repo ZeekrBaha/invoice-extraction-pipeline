@@ -112,10 +112,14 @@ CREATE TABLE IF NOT EXISTS extracted_fields (
     validation_failures     JSONB NOT NULL DEFAULT '[]',
     route_status            TEXT NOT NULL,
     needs_review_reason     TEXT,
+    correction_event_ids    JSONB NOT NULL DEFAULT '[]',
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS extracted_fields_run_idx ON extracted_fields(extraction_run_id);
+
+ALTER TABLE extracted_fields
+    ADD COLUMN IF NOT EXISTS correction_event_ids JSONB NOT NULL DEFAULT '[]';
 
 -- ─── Review ──────────────────────────────────────────────────────────────────
 
@@ -150,6 +154,12 @@ CREATE TABLE IF NOT EXISTS correction_events (
     promotion_status    TEXT NOT NULL DEFAULT 'quarantined',
     trust_score         NUMERIC(5,4) NOT NULL DEFAULT 1.0,
     influence_score     NUMERIC(5,4),
+    schema_version      TEXT,
+    model_version       TEXT,
+    prompt_hash         TEXT,
+    parser_version      TEXT,
+    reviewer_role       TEXT,
+    prior_confidence    NUMERIC(5,4),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     retracted_at        TIMESTAMPTZ
 );
@@ -232,6 +242,141 @@ ALTER TABLE review_queue         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE correction_events    ENABLE ROW LEVEL SECURITY;
 
 -- Workers and the API service connect as the app role and set app.tenant_id per request.
--- Example policy (enable for each table that has tenant_id):
--- CREATE POLICY tenant_isolation ON documents
---     USING (tenant_id = current_setting('app.tenant_id', true));
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'documents'
+          AND policyname = 'documents_tenant_isolation'
+    ) THEN
+        CREATE POLICY documents_tenant_isolation ON documents
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'document_versions'
+          AND policyname = 'document_versions_tenant_isolation'
+    ) THEN
+        CREATE POLICY document_versions_tenant_isolation ON document_versions
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'parse_artifacts'
+          AND policyname = 'parse_artifacts_tenant_isolation'
+    ) THEN
+        CREATE POLICY parse_artifacts_tenant_isolation ON parse_artifacts
+            FOR ALL
+            USING (
+                EXISTS (
+                    SELECT 1
+                    FROM document_versions dv
+                    WHERE dv.id = parse_artifacts.document_version_id
+                      AND dv.tenant_id = current_setting('app.tenant_id', true)
+                )
+            )
+            WITH CHECK (
+                EXISTS (
+                    SELECT 1
+                    FROM document_versions dv
+                    WHERE dv.id = parse_artifacts.document_version_id
+                      AND dv.tenant_id = current_setting('app.tenant_id', true)
+                )
+            );
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'document_outbox'
+          AND policyname = 'document_outbox_tenant_isolation'
+    ) THEN
+        CREATE POLICY document_outbox_tenant_isolation ON document_outbox
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'document_outbox'
+          AND policyname = 'document_outbox_worker_claim'
+    ) THEN
+        CREATE POLICY document_outbox_worker_claim ON document_outbox
+            FOR ALL
+            USING (current_setting('app.worker_mode', true) = 'true')
+            WITH CHECK (current_setting('app.worker_mode', true) = 'true');
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'extraction_runs'
+          AND policyname = 'extraction_runs_tenant_isolation'
+    ) THEN
+        CREATE POLICY extraction_runs_tenant_isolation ON extraction_runs
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'extracted_fields'
+          AND policyname = 'extracted_fields_tenant_isolation'
+    ) THEN
+        CREATE POLICY extracted_fields_tenant_isolation ON extracted_fields
+            FOR ALL
+            USING (
+                EXISTS (
+                    SELECT 1
+                    FROM extraction_runs er
+                    WHERE er.id = extracted_fields.extraction_run_id
+                      AND er.tenant_id = current_setting('app.tenant_id', true)
+                )
+            )
+            WITH CHECK (
+                EXISTS (
+                    SELECT 1
+                    FROM extraction_runs er
+                    WHERE er.id = extracted_fields.extraction_run_id
+                      AND er.tenant_id = current_setting('app.tenant_id', true)
+                )
+            );
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'review_queue'
+          AND policyname = 'review_queue_tenant_isolation'
+    ) THEN
+        CREATE POLICY review_queue_tenant_isolation ON review_queue
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'correction_events'
+          AND policyname = 'correction_events_tenant_isolation'
+    ) THEN
+        CREATE POLICY correction_events_tenant_isolation ON correction_events
+            FOR ALL
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+    END IF;
+END $$;

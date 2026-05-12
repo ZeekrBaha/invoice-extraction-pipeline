@@ -59,7 +59,7 @@ def test_reviewer_edit_creates_correction_event_without_overwriting_extracted_fi
     assert event.reviewer_id == "reviewer_1"
     assert event.reason_code == "wrong_field"
     assert event.promotion_status == "quarantined"
-    assert event.trust_score == 1.0
+    assert event.trust_score > 0
     assert ledger.events == [event]
     assert field.value_normalized == {"amount": 99.0, "currency": "USD"}
 

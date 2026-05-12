@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from evidence_extraction_pipeline.corrections import CorrectionLedger
+from evidence_extraction_pipeline.corrections import CorrectionEvent, CorrectionLedger
 
 
 @dataclass(frozen=True)
@@ -15,10 +15,11 @@ class TrustedPatch:
 
 
 class TrustedPatchRetriever:
-    def __init__(self, ledger: CorrectionLedger):
-        self.ledger = ledger
+    def __init__(self, source: Any):
+        self.source = source
 
     def for_field_path(self, field_path: str) -> list[TrustedPatch]:
+        events = self._events_for_field_path(field_path)
         return [
             TrustedPatch(
                 correction_event_id=event.id,
@@ -28,6 +29,16 @@ class TrustedPatchRetriever:
                 reason_code=event.reason_code,
                 trust_score=event.trust_score,
             )
-            for event in self.ledger.events
-            if event.promotion_status == "trusted_patch" and event.field_path == field_path
+            for event in events
         ]
+
+    def _events_for_field_path(self, field_path: str) -> list[CorrectionEvent]:
+        if hasattr(self.source, "list_trusted_correction_events"):
+            return self.source.list_trusted_correction_events(field_path=field_path)
+        if isinstance(self.source, CorrectionLedger):
+            return [
+                event
+                for event in self.source.events
+                if event.promotion_status == "trusted_patch" and event.field_path == field_path
+            ]
+        return []

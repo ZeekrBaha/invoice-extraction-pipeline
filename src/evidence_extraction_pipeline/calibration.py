@@ -37,7 +37,6 @@ def should_auto_accept(
     risk_threshold: float = 0.35,
     critical_validator_failed: bool = False,
 ) -> tuple[bool, str | None]:
-    """Return (accept, reason) where reason is None iff accept is True."""
     if critical_validator_failed:
         return False, "critical validator failed"
     if features.evidence_missing_or_weak:
@@ -46,6 +45,41 @@ def should_auto_accept(
     if risk >= risk_threshold:
         return False, f"risk score {risk:.3f} >= threshold {risk_threshold}"
     return True, None
+
+
+def detect_out_of_distribution(
+    *,
+    field_path: str,
+    value: Any,
+    historical_values: list[Any],
+) -> bool:
+    if not historical_values:
+        return True
+    if isinstance(value, dict) and "amount" in value:
+        amounts = [v.get("amount") if isinstance(v, dict) else v for v in historical_values if v is not None]
+        if amounts:
+            mean = sum(amounts) / len(amounts)
+            std = (sum((a - mean) ** 2 for a in amounts) / len(amounts)) ** 0.5
+            if std > 0 and abs(value["amount"] - mean) > 3 * std:
+                return True
+    if isinstance(value, (int, float)):
+        nums = [v for v in historical_values if isinstance(v, (int, float))]
+        if nums:
+            mean = sum(nums) / len(nums)
+            std = (sum((n - mean) ** 2 for n in nums) / len(nums)) ** 0.5
+            if std > 0 and abs(value - mean) > 3 * std:
+                return True
+    return False
+
+
+def compute_judge_disagreement(
+    *,
+    extractor_confidence: float,
+    verifier_confidence: float | None,
+) -> float:
+    if verifier_confidence is None:
+        return 0.0
+    return round(abs(extractor_confidence - verifier_confidence), 4)
 
 
 def compute_ece(

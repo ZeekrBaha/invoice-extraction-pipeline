@@ -1,5 +1,11 @@
 """Async worker queue dispatcher tests."""
-from evidence_extraction_pipeline.ingestion import InMemoryIngestionRepository, IngestionService
+from datetime import UTC, datetime
+
+from evidence_extraction_pipeline.ingestion import (
+    InMemoryIngestionRepository,
+    IngestionService,
+    OutboxEvent,
+)
 from evidence_extraction_pipeline.parsing import TextParser
 from evidence_extraction_pipeline.workers.parse_worker import ParseWorker
 from evidence_extraction_pipeline.workers.queue import WorkerQueue
@@ -68,3 +74,32 @@ def test_queue_run_sync_processes_all():
     )
     total = queue.run_sync(max_events=10)
     assert total == 3
+
+
+def test_queue_run_sync_continues_after_terminal_failure():
+    repo, _ = _make_repo_with_upload()
+    repo.outbox_events.insert(
+        0,
+        OutboxEvent(
+            id="bad-event",
+            tenant_id="tenant-q",
+            event_type="parse_document",
+            aggregate_id="bad",
+            idempotency_key="parse_document:bad",
+            payload={},
+            created_at=datetime.now(UTC),
+        ),
+    )
+    parser = TextParser("0.1.0")
+    parse_worker = ParseWorker(repository=repo, parser=parser, worker_id="w1")
+    queue = WorkerQueue(
+        repository=repo,
+        handlers={"parse_document": parse_worker.run_once},
+        batch_size=1,
+    )
+
+    total = queue.run_sync(max_events=10)
+
+    assert total == 2
+    assert repo.outbox_events[0].status == "failed"
+    assert repo.outbox_events[1].status == "processed"

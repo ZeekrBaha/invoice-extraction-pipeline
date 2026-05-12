@@ -145,7 +145,7 @@ Test fixtures are in `tests/fixtures/`:
 
 ## Current Status
 
-167 tests passing (1 skipped — tesseract binary required for OCR integration test). All plan v3.1 slices implemented via TDD. Implemented slices:
+239 tests passing (1 skipped — tesseract binary required for OCR integration test). All plan v3.1 slices implemented via TDD. Implemented slices:
 
 **Core pipeline (slices 1-31):**
 - FastAPI health, ingest, pipeline, review, correction, and metrics endpoints
@@ -188,7 +188,7 @@ Test fixtures are in `tests/fixtures/`:
 Current result:
 
 ```text
-167 passed, 1 skipped
+239 passed, 1 skipped
 ```
 
 The skipped test requires the `tesseract-ocr` system binary:

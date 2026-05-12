@@ -62,6 +62,7 @@ tests/test_ingestion_service.py
 tests/test_invoice_schema.py
 tests/test_metrics_api.py
 tests/test_metrics_ledger.py
+tests/test_new_features.py
 tests/test_ocr_fallback.py
 tests/test_openai_extractor_params.py
 tests/test_openai_invoice_extractor.py
@@ -79,6 +80,7 @@ tests/test_pipeline_extractor_configuration.py
 tests/test_pipeline_service.py
 tests/test_pipeline_status_api.py
 tests/test_pipeline_trusted_patch_loop.py
+tests/test_postgres_repository.py
 tests/test_prompt_injection_guard.py
 tests/test_provenance_bbox.py
 tests/test_provenance_contract.py
