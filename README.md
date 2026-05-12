@@ -241,7 +241,7 @@ Run locally:
 
 ```bash
 .venv/bin/python -m pip install -e .
-.venv/bin/uvicorn evidence_extraction_pipeline.app:create_app --factory --host 127.0.0.1 --port 8099
+.venv/bin/python -m uvicorn evidence_extraction_pipeline.app:create_app --factory --host 127.0.0.1 --port 8099
 ```
 
 Example JSON for `POST /pipeline/text`:

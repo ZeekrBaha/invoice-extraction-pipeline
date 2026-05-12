@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
 <title>Evidence Extraction — Field Review</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -181,9 +182,11 @@ async function loadRun() {
 
 function renderFieldList() {
   const list = document.getElementById('field-list');
-  const empty = document.getElementById('field-list-empty');
-  if (fields.length === 0) { empty.style.display = ''; return; }
-  empty.style.display = 'none';
+  if (fields.length === 0) {
+    list.innerHTML = `<div class="field-list-header">Fields — sorted by risk</div>
+      <div class="empty-state" id="field-list-empty">Enter a run ID above to load fields.</div>`;
+    return;
+  }
   const items = fields.map((f, i) => {
     const needsReview = f.route_status === 'needs_review';
     const statusClass = needsReview ? 'needs_review' : 'auto_accepted';
